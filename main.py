@@ -6,6 +6,7 @@ import smtplib
 import asyncio
 import traceback
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime, timedelta, timezone
@@ -500,13 +501,40 @@ def stale_season_error(soup: BeautifulSoup) -> str | None:
     )
 
 
+def check_team_filter(soup: BeautifulSoup, url: str) -> tuple[bool, str | None]:
+    """Check that FA applied the URL's team filter, so every row is our team's.
+
+    When another filter in the URL is no longer valid (such as a group with no fixtures
+    left), FA drops the team filter without saying so and lists the whole league. It
+    marks the team as selected in its team picker only when the filter was applied.
+
+    Returns (team has fixtures, error). A team missing from the picker has none upcoming.
+    """
+    team_id = parse_qs(urlsplit(url).query).get("selectedTeam", [""])[0]
+    if not team_id:
+        return True, None
+    team_select = soup.find("select", attrs={"name": "selectedTeam"})
+    if not team_select:
+        return False, "No team picker on the page, so its fixtures may not be our team's (FA layout change?)"
+    option = team_select.find("option", value=team_id)
+    if not option:
+        return False, None
+    if not option.has_attr("selected"):
+        return False, (
+            "FA ignored the team in this fixture URL and listed other teams' fixtures. "
+            "Check the URL's other filters, such as selectedFixtureGroupKey."
+        )
+    return True, None
+
+
 def fetch_fixtures(url: str) -> tuple[list[dict] | None, str | None]:
     """Fetch fixtures from an FA Full-Time fixtures page.
 
     Returns (fixtures, None) on success, ([], None) when FA says there are no
-    upcoming fixtures in its newest season, or (None, error) if the page could not
-    be loaded, is on an old season with nothing upcoming, or shows neither the
-    fixtures table nor FA's no-fixtures message.
+    upcoming fixtures in its newest season or does not list our team, or (None, error)
+    if the page could not be loaded, is on an old season with nothing upcoming, shows
+    other teams' fixtures, or shows neither the fixtures table nor FA's no-fixtures
+    message.
     """
     print(f"Polling FA Full-Time: {url[:80]}...")
 
@@ -534,7 +562,15 @@ def fetch_fixtures(url: str) -> tuple[list[dict] | None, str | None]:
             # Parse fixtures from the page
             soup = BeautifulSoup(html, "html.parser")
 
-            if not table_visible:
+            team_has_fixtures, team_error = True, None
+            if table_visible:
+                team_has_fixtures, team_error = check_team_filter(soup, url)
+            if team_error:
+                browser.close()
+                print(f"  {team_error}")
+                return None, team_error
+
+            if not table_visible or not team_has_fixtures:
                 browser.close()
                 season_error = stale_season_error(soup)
                 if season_error:

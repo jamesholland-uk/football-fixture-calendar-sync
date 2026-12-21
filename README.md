@@ -140,6 +140,7 @@ pip install -r requirements.txt   # or at least: ddgs spond
 | `test_geo_comparison.py` | Compare Nominatim / Google / postcode methods |
 | `test_geo_chosen.py` | Run the production pipeline; prints Maps links for each pin |
 | `test_spond_locations.py` | Preview or `--create` labelled `[TEST GEO]` Spond **matches** (HOME/AWAY, kit colours, invites only you) |
+| `test_team_filter.py` | Unit tests: another team's fixtures are never taken as ours (needs `beautifulsoup4`) |
 | `test_spond_hosts.py` | Unit tests for `SPOND_HOST_IDS` (`id1\|id2` per team) |
 
 Copy `test-data.csv.example` to `test-data.csv` (gitignored; keep your real venues local). Columns: venue name, true address (scoring only), optional team name.
@@ -187,7 +188,7 @@ Restore the file *before* setting `DRY_RUN=false`. Never go live while it is ren
 
 SMTP cannot tell you the container has died — nothing is left to send mail. Use both:
 
-1. **Failure email** (`EMAIL_TO_ADMIN`, same SMTP as fixture mail): scrape failures, missing fixtures table (FA's "no upcoming fixtures" message is not a failure unless the page is on an old season), Calendar/Spond write errors, and uncaught exceptions. A follow-up mail is sent when the next poll succeeds. New-fixture notices still go only to `EMAIL_TO`.
+1. **Failure email** (`EMAIL_TO_ADMIN`, same SMTP as fixture mail): scrape failures, missing fixtures table (FA's "no upcoming fixtures" message, or a page that does not list our team, is not a failure unless the page is on an old season), a page where FA ignored the URL's team and listed other teams' fixtures, Calendar/Spond write errors, and uncaught exceptions. A follow-up mail is sent when the next poll succeeds. New-fixture notices still go only to `EMAIL_TO`.
 2. **Healthchecks.io** (optional `HEALTHCHECKS_PING_URL`): the container GETs this URL after every poll, even a failed one. If the ping stops, Healthchecks emails you. Set the check period to `POLL_INTERVAL_HOURS` (e.g. 12h) with ~1 hour grace.
 
 3. **Venue check email** (`EMAIL_TO_ADMIN` only, never `EMAIL_TO`): the FA list page only gives a short venue name, so the map pin (Spond and Calendar) for a venue not in `VENUE_ADDRESSES` is a guess. The first time each venue appears, the admin gets the resolved address, a Maps link and the FA fixture page to check it against, plus the `VENUE_ADDRESSES` line to add if it is wrong. Each venue is reported once (tracked in `data/reviewed_venues.json`; delete an entry to be told again). Pinned venues are never reported. If the venue cannot be located at all, the email says so.
