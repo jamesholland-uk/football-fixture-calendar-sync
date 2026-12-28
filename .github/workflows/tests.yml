@@ -1,0 +1,38 @@
+name: Tests
+# Renovate merges updates by itself only if this passes. It runs in the real image, so it tries the updated packages too.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: docker build -t app .
+      # Most tests replace the packages with stubs, so load the real ones and start the browser.
+      - name: Load the app and start Chromium
+        run: |
+          docker run --rm -i app python - <<'PY'
+          import main
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              p.chromium.launch(headless=True).close()
+          PY
+      # One file at a time: their stubs clash in one process. The rest of test_*.py are manual tools.
+      - name: Unit tests
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src app bash -c '
+            fail=0
+            for f in $(grep -lE "^import unittest" test_*.py); do
+              echo "== $f"
+              python -m unittest "${f%.py}" || fail=1
+            done
+            exit $fail'
