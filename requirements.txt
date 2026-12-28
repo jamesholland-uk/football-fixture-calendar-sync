@@ -3,6 +3,6 @@ schedule==1.2.2
 google-api-python-client==2.204.1
 google-auth==2.63.7
 lxml==6.2.1
-playwright==1.64.0
+playwright==1.66.1
 spond==1.2.1
 ddgs==9.16.1
