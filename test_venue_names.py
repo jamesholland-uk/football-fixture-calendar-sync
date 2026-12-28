@@ -79,3 +79,9 @@ class SpondLabelKeepsPitchCodeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import unittest
+class DeliberatelyBroken(unittest.TestCase):
+    def test_broken(self):
+        self.assertEqual(1, 2)
